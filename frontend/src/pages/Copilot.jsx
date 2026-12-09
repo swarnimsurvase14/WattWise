@@ -1,12 +1,10 @@
 import { useRef, useState, useEffect } from "react";
 import PageHead from "../components/PageHead.jsx";
 import { askCopilot } from "../api/client.js";
-import { useSummary } from "../lib/useSummary.js";
 
 const SUGGESTIONS = ["Why is my bill high?", "How can I save electricity?", "Which slab will I fall in?"];
 
 export default function Copilot() {
-  const s = useSummary();
   const [msgs, setMsgs] = useState([{ role: "bot", text: "Hi! Ask me about your usage, bill or ways to save." }]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -17,8 +15,12 @@ export default function Copilot() {
     if (!text.trim() || busy) return;
     setMsgs((m) => [...m, { role: "user", text }]);
     setInput(""); setBusy(true);
-    const reply = await askCopilot(text, { topAppliance: s.top, units: Math.round(s.units) });
-    setMsgs((m) => [...m, { role: "bot", text: reply }]);
+    try {
+      const reply = await askCopilot(text);
+      setMsgs((m) => [...m, { role: "bot", text: reply }]);
+    } catch {
+      setMsgs((m) => [...m, { role: "bot", text: "Couldn't reach the backend - is it running? (cd backend && uvicorn app.main:app --port 8000)" }]);
+    }
     setBusy(false);
   };
 

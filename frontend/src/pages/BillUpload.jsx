@@ -9,7 +9,11 @@ export default function BillUpload() {
     const f = e.target.files?.[0];
     if (!f) return;
     setBusy(true);
-    setRes(await extractBill(f));
+    try {
+      setRes(await extractBill(f));
+    } catch {
+      setRes({ error: "Couldn't reach the backend - is it running? (cd backend && uvicorn app.main:app --port 8000)" });
+    }
     setBusy(false);
   };
   return (

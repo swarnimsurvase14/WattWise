@@ -42,7 +42,7 @@ export default function Dashboard() {
           </ResponsiveContainer>
           <div className="chips">
             {top5.map((d, i) => (
-              <span key={d.name} style={{ fontSize: 12, color: "var(--muted)" }}>
+              <span key={`${d.name}-${i}`} style={{ fontSize: 12, color: "var(--muted)" }}>
                 <b style={{ color: COLORS[i] }}>●</b> {d.name}
               </span>
             ))}

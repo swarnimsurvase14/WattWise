@@ -1,31 +1,84 @@
-// Single integration point for the backend. Everything below is mocked
-// for now; swap each function for a fetch() to the FastAPI service later.
-import { history } from "../data/mock.js";
+// Single integration point for the backend. Real fetch() calls to the
+// FastAPI service in backend/ (which itself proxies forecast/anomaly
+// calls on to the ml/ service — see backend/README.md).
+//
+// Set VITE_API_URL in a .env file if the backend runs somewhere other
+// than http://localhost:8000 (see frontend/.env.example).
+const BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
-const BASE = import.meta.env.VITE_API_URL || "";
-
-export async function fetchHistory() {
-  // return fetch(`${BASE}/api/history`).then(r => r.json());
-  return history;
+async function request(path, options) {
+  const res = await fetch(`${BASE}${path}`, options);
+  if (!res.ok) {
+    let detail = `${path} failed (${res.status})`;
+    try {
+      const body = await res.json();
+      if (body?.detail) detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+    } catch {
+      /* non-JSON error body, keep the generic message */
+    }
+    throw new Error(detail);
+  }
+  if (res.status === 204) return null;
+  return res.json();
 }
 
-export async function askCopilot(question, context) {
-  // return fetch(`${BASE}/api/copilot`, {method:"POST", body: JSON.stringify({question, context})}).then(r=>r.json());
-  await new Promise((r) => setTimeout(r, 600));
-  const q = question.toLowerCase();
-  const top = context.topAppliance;
-  if (q.includes("high") || q.includes("why"))
-    return `Your biggest consumer is the ${top.name} (~${top.kwh.toFixed(0)} kWh/month, ${top.share}% of usage). Cutting its use by 1 hour/day would noticeably lower your bill.`;
-  if (q.includes("save") || q.includes("reduce"))
-    return `Try the What-if page: raising AC temperature to 26°C and trimming 1 hour of runtime typically saves 10-15% on cooling energy.`;
-  if (q.includes("slab"))
-    return `You're projected at ~${context.units} units this month. Staying under 300 units keeps you out of the higher slab.`;
-  return "This is a placeholder reply. Once the backend is connected, this assistant will answer using your own usage data and tariff rules.";
+const asJson = (body) => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+// --- Appliances --------------------------------------------------------
+
+export async function fetchAppliances() {
+  return request("/api/appliances");
+}
+
+export async function createAppliance(appliance) {
+  return request("/api/appliances", asJson(appliance));
+}
+
+export async function updateAppliance(id, patch) {
+  return request(`/api/appliances/${id}`, { ...asJson(patch), method: "PUT" });
+}
+
+export async function deleteAppliance(id) {
+  return request(`/api/appliances/${id}`, { method: "DELETE" });
+}
+
+export async function resetAppliances() {
+  return request("/api/appliances/reset", { method: "POST" });
+}
+
+// --- Bill / history ------------------------------------------------------
+
+export async function fetchHistory() {
+  return request("/api/history");
+}
+
+export async function fetchBillEstimate() {
+  return request("/api/bill/estimate");
+}
+
+// --- Forecast / anomalies (proxied by the backend to ml/) --------------
+
+export async function fetchForecast(horizon = 3) {
+  return request(`/api/forecast?horizon=${horizon}`);
+}
+
+export async function fetchAnomalies() {
+  return request("/api/usage/anomalies");
+}
+
+// --- Copilot / bill OCR (still placeholder logic server-side) ----------
+
+export async function askCopilot(question) {
+  const { answer } = await request("/api/copilot", asJson({ question }));
+  return answer;
 }
 
 export async function extractBill(file) {
-  // const form = new FormData(); form.append("file", file);
-  // return fetch(`${BASE}/api/bill/extract`, {method:"POST", body: form}).then(r=>r.json());
-  await new Promise((r) => setTimeout(r, 900));
-  return { consumer: "Sample Consumer", period: "Nov 2025", units: 236, slab: "101-300", amount: 2064.4 };
+  const form = new FormData();
+  form.append("file", file);
+  return request("/api/bill/extract", { method: "POST", body: form });
 }
